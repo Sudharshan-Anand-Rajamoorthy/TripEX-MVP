@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Compass, Sparkles, AlertCircle, Calendar, MapPin } from 'lucide-react';
 import { ItineraryBuilder } from './components/ItineraryBuilder';
 import { AdaptiveAlert } from './components/AdaptiveAlert';
@@ -347,9 +347,28 @@ const DEFAULT_ITINERARY_DATA: ItineraryResponse = {
 function App() {
   const [isPremium, setIsPremium] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingStage, setLoadingStage] = useState(0);
   const [itineraryData, setItineraryData] = useState<ItineraryResponse>(DEFAULT_ITINERARY_DATA);
   const [activeDay, setActiveDay] = useState(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadingStages = [
+    { label: 'Checking live weather, Google News, events & traffic...', pct: 30 },
+    { label: 'Optimizing student budget & ISIC perks with Gemini AI...', pct: 68 },
+    { label: 'Rendering cinematic destination video...', pct: 92 },
+  ];
+
+  useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+    const t1 = setTimeout(() => setLoadingStage(1), 2200);
+    const t2 = setTimeout(() => setLoadingStage(2), 6500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [isLoading]);
 
   // Derive monetization values directly on render to avoid cascading useEffect calls
   const derivedMonetization: Monetization = itineraryData ? {
@@ -376,7 +395,10 @@ function App() {
     duration: number;
     has_isic: boolean;
     simulate_hazard: string;
+    lat?: number;
+    lon?: number;
   }) => {
+    setLoadingStage(0);
     setIsLoading(true);
     setErrorMsg(null);
     try {
@@ -389,7 +411,9 @@ function App() {
           duration: params.duration,
           has_isic: params.has_isic,
           is_premium: isPremium,
-          simulate_hazard: params.simulate_hazard
+          simulate_hazard: params.simulate_hazard,
+          lat: params.lat,
+          lon: params.lon
         })
       });
       if (!response.ok) {
@@ -596,6 +620,29 @@ function App() {
         </div>
       </header>
 
+      {/* Live Background Loading Status Bar */}
+      {isLoading && (
+        <div className="max-w-7xl mx-auto px-4 mt-4">
+          <div className="bg-[#111622] border border-brand-primary/40 rounded-xl p-3.5 shadow-lg space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center space-x-2.5 text-brand-secondary font-bold">
+                <div className="h-3.5 w-3.5 border-2 border-brand-secondary border-t-transparent rounded-full animate-spin" />
+                <span>{loadingStages[loadingStage]?.label}</span>
+              </div>
+              <span className="text-[11px] font-extrabold text-brand-primary">
+                {loadingStages[loadingStage]?.pct}%
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-brand-dark rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-brand-primary via-brand-secondary to-brand-accent transition-all duration-700 ease-out"
+                style={{ width: `${loadingStages[loadingStage]?.pct ?? 30}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Offline/Simulation alert banner */}
       {errorMsg && (
         <div className="max-w-7xl mx-auto px-4 mt-4 animate-bounce">
@@ -612,6 +659,7 @@ function App() {
         {/* Left Column - Forms and Alerts */}
         <section className="lg:col-span-4 space-y-6">
           <ItineraryBuilder
+            apiBaseUrl={API_BASE_URL}
             onGenerate={handleGenerate}
             isLoading={isLoading}
           />
@@ -629,8 +677,10 @@ function App() {
 
           {/* Visual Journey Player */}
           <VisualJourneyPlayer
-            videoUrl={itineraryData?.visual_journey?.video_path}
+            apiBaseUrl={API_BASE_URL}
+            videoUrl={itineraryData?.visual_journey?.video_path || ''}
             overlays={itineraryData?.visual_journey?.overlays || []}
+            isLoading={isLoading}
           />
 
           {/* Interactive Day Itinerary Schedule Timeline */}

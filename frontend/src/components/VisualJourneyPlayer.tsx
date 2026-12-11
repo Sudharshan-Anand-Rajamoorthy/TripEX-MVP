@@ -10,18 +10,35 @@ interface OverlayItem {
 }
 
 interface VisualJourneyPlayerProps {
+  apiBaseUrl: string;
   videoUrl: string;
   overlays: OverlayItem[];
+  isLoading?: boolean;
 }
 
-export const VisualJourneyPlayer: React.FC<VisualJourneyPlayerProps> = ({ videoUrl, overlays }) => {
+const FALLBACK_SCENERY_URL =
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4';
+
+export const VisualJourneyPlayer: React.FC<VisualJourneyPlayerProps> = ({
+  apiBaseUrl,
+  videoUrl,
+  overlays,
+  isLoading = false,
+}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(20); // Default placeholder
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  // Fallback beautiful scenery loop video if URL is broken
-  const resolvedVideoUrl = videoUrl || 'https://assets.mixkit.co/videos/preview/mixkit-aerial-view-of-thick-green-forest-and-river-42200-large.mp4';
+  // Resolve relative backend paths (/static/videos/...) against API base URL
+  const primaryUrl = !videoUrl
+    ? FALLBACK_SCENERY_URL
+    : videoUrl.startsWith('/')
+      ? `${apiBaseUrl}${videoUrl}`
+      : videoUrl;
+
+  const resolvedVideoUrl = failedUrl === primaryUrl ? FALLBACK_SCENERY_URL : primaryUrl;
 
   // Determine which overlay should be active based on current time
   // An overlay remains active for 3.5 seconds after its start time
@@ -83,14 +100,23 @@ export const VisualJourneyPlayer: React.FC<VisualJourneyPlayerProps> = ({ videoU
       {/* Video Container */}
       <div className="relative aspect-video rounded-xl overflow-hidden bg-black border border-brand-border group">
         <video
+          key={resolvedVideoUrl}
           ref={videoRef}
           src={resolvedVideoUrl}
           loop
           muted
           playsInline
+          onClick={togglePlay}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
-          className="w-full h-full object-cover"
+          onError={() => {
+            if (resolvedVideoUrl !== FALLBACK_SCENERY_URL) {
+              setFailedUrl(primaryUrl);
+            }
+          }}
+          className="w-full h-full object-cover cursor-pointer"
         />
 
         {/* Video Overlay Layer */}
@@ -117,13 +143,28 @@ export const VisualJourneyPlayer: React.FC<VisualJourneyPlayerProps> = ({ videoU
           </div>
         )}
 
-        {/* Dark overlay on pause */}
-        {!isPlaying && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center transition pointer-events-none">
-            <div className="p-4 rounded-full bg-brand-primary/20 border border-brand-primary/50 text-white backdrop-blur-sm animate-bounce-slow">
+        {/* Loading overlay while new trip/video is generating */}
+        {isLoading && (
+          <div className="absolute inset-0 bg-brand-dark/80 backdrop-blur-sm flex flex-col items-center justify-center z-20 space-y-3">
+            <div className="h-8 w-8 border-2 border-brand-secondary border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-bold text-brand-secondary tracking-wide">
+              Generating destination video &amp; overlays...
+            </span>
+          </div>
+        )}
+
+        {/* Dark overlay on pause (clickable to play) */}
+        {!isPlaying && !isLoading && (
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label="Play visual journey"
+            className="absolute inset-0 w-full h-full bg-black/40 flex items-center justify-center transition cursor-pointer"
+          >
+            <div className="p-4 rounded-full bg-brand-primary/30 border border-brand-primary/60 text-white backdrop-blur-sm hover:scale-110 transition">
               <Play className="h-8 w-8 fill-current text-white" />
             </div>
-          </div>
+          </button>
         )}
 
         {/* Custom Video Controls overlaying bottom */}

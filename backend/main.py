@@ -1,12 +1,20 @@
+import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List, Optional
 import uvicorn
 
 from orchestrator import CentralOrchestrator
+from live_signals import suggest_places
 
 app = FastAPI(title="TripEx MVP API", version="1.0.0")
+
+# Serve generated cinematic journey videos
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+os.makedirs(os.path.join(STATIC_DIR, "videos"), exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Enable CORS for frontend connection
 app.add_middleware(
@@ -27,7 +35,9 @@ class ItineraryRequest(BaseModel):
     duration: int
     has_isic: bool
     is_premium: bool = False
-    simulate_hazard: str = "weather" # "weather", "transit", or "none"
+    simulate_hazard: str = "live" # "live", "weather", "transit", or "none"
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 class JournalUploadRequest(BaseModel):
     title: str
@@ -39,6 +49,10 @@ class JournalUploadRequest(BaseModel):
 def read_root():
     return {"message": "Welcome to TripEx MVP Backend API"}
 
+@app.get("/api/places/suggest")
+async def places_suggest(q: str = ""):
+    return {"suggestions": await suggest_places(q)}
+
 @app.post("/api/itinerary")
 async def generate_itinerary(req: ItineraryRequest):
     try:
@@ -48,7 +62,9 @@ async def generate_itinerary(req: ItineraryRequest):
             "duration": req.duration,
             "has_isic": req.has_isic,
             "is_premium": req.is_premium,
-            "simulate_hazard": req.simulate_hazard
+            "simulate_hazard": req.simulate_hazard,
+            "lat": req.lat,
+            "lon": req.lon,
         })
         return plan
     except Exception as e:

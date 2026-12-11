@@ -1,5 +1,9 @@
 import asyncio
 from agents import BudgetAgent, VisualAgent, AdaptiveAgent
+from llm_client import generate_trip_with_gemini, get_gemini_config
+from live_signals import fetch_live_signals
+from video_generator import generate_cinematic_video
+
 
 class CentralOrchestrator:
     def __init__(self):
@@ -7,20 +11,168 @@ class CentralOrchestrator:
         self.visual_agent = VisualAgent()
         self.adaptive_agent = AdaptiveAgent()
 
+    def _build_monetization(self, is_premium: bool) -> dict:
+        """Build monetization payload for Free vs. Premium tiers."""
+        monetization = {
+            "tier": "Premium" if is_premium else "Free",
+            "show_ads": not is_premium,
+            "unlocked_features": [
+                "Compound Student Savings Analysis",
+                "Silent Safety Backbone (Active Alert Rerouting)",
+                "Sequential Visual Journey Video Sync"
+            ]
+        }
+
+        if not is_premium:
+            monetization["ads"] = [
+                {
+                    "id": "ad-ryanair",
+                    "title": "Fly to Lithuania for Less!",
+                    "content": "Ryanair offers 10% off flights and a free check-in bag for ESNcard holders. Book now!",
+                    "action_url": "https://www.ryanair.com",
+                    "image_url": "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=600&auto=format&fit=crop&q=60"
+                },
+                {
+                    "id": "ad-hostelworld",
+                    "title": "Kaunas City Hostel",
+                    "content": "Sleep in the heart of Laisvės Alėja. Get a 20% discount using code: ESCKAUNAS20",
+                    "action_url": "https://www.hostelworld.com",
+                    "image_url": "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600&auto=format&fit=crop&q=60"
+                }
+            ]
+        else:
+            monetization["unlocked_features"].append("Exclusive ESN partner discount codes (direct booking)")
+
+        return monetization
+
+    def _format_gemini_plan(self, input_data: dict, llm_data: dict, model_name: str) -> dict:
+        """Normalize LLM output and enforce deterministic financial math."""
+        has_isic = bool(input_data.get("has_isic", False))
+        is_premium = bool(input_data.get("is_premium", False))
+
+        normalized_days = []
+        total_student = 0.0
+        total_mainstream = 0.0
+
+        for idx, day_item in enumerate(llm_data.get("days", []), start=1):
+            activities = []
+            day_student = 0.0
+            day_mainstream = 0.0
+            for act in day_item.get("activities", []):
+                m_cost = max(0.0, float(act.get("mainstream_cost", 0.0)))
+                s_cost = max(0.0, float(act.get("student_cost", m_cost))) if has_isic else m_cost
+                activities.append({
+                    "time": str(act.get("time", "09:00")),
+                    "activity": str(act.get("activity", "City Exploration")),
+                    "location": str(act.get("location", input_data.get("destination", ""))),
+                    "mainstream_cost": round(m_cost, 2),
+                    "student_cost": round(s_cost, 2),
+                    "description": str(act.get("description", ""))
+                })
+                day_student += s_cost
+                day_mainstream += m_cost
+
+            day_student = round(day_student, 2)
+            day_mainstream = round(day_mainstream, 2)
+            total_student += day_student
+            total_mainstream += day_mainstream
+            normalized_days.append({
+                "day": int(day_item.get("day", idx)),
+                "mainstream_cost": day_mainstream,
+                "student_cost": day_student,
+                "activities": activities
+            })
+
+        total_student = round(total_student, 2)
+        total_mainstream = round(total_mainstream, 2)
+        savings_val = round(max(0.0, total_mainstream - total_student), 2)
+        savings_pct = round((savings_val / total_mainstream) * 100, 1) if total_mainstream > 0 else 0.0
+
+        safety_raw = llm_data.get("safety_backbone", {})
+        overlays = llm_data.get("visual_overlays", [])
+
+        return {
+            "itinerary": {
+                "destination": input_data.get("destination", "Kaunas, Lithuania"),
+                "duration": input_data.get("duration", len(normalized_days) or 3),
+                "budget_limit": input_data.get("budget", 150.0),
+                "has_isic": has_isic,
+                "days": normalized_days,
+                "financials": {
+                    "total_mainstream_cost": total_mainstream,
+                    "total_student_cost": total_student,
+                    "savings_value": savings_val,
+                    "savings_percentage": savings_pct
+                },
+                "erasmus_perks": llm_data.get("erasmus_perks", []) if has_isic else []
+            },
+            "visual_journey": {
+                "video_path": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+                "overlays": overlays,
+                "fps": 24,
+                "duration_seconds": 20
+            },
+            "safety_backbone": {
+                "sentiment_summary": safety_raw.get("sentiment_summary", "Gemini live safety scan complete"),
+                "news_headline": safety_raw.get("news_headline", "Local conditions checked."),
+                "alerts": safety_raw.get("alerts", []),
+                "applied_modifications": safety_raw.get("applied_modifications", [])
+            },
+            "monetization": self._build_monetization(is_premium),
+            "llm_metadata": {"provider": "google-gemini", "model": model_name, "used_fallback": False}
+        }
+
     async def plan_trip(self, input_data: dict) -> dict:
         """
         Coordinates specialized agents asynchronously.
-        Applies live safety rerouting adjustments if AdaptiveAgent triggers a hazard.
-        Injects E4IC Sales Plan monetization flags (Free vs. Premium).
+        Fetches live weather, news, events, and traffic when simulate_hazard == 'live',
+        uses Google Gemini Free Tier when GEMINI_API_KEY is configured,
+        and falls back to deterministic local agents if needed.
         """
-        # Run specialized agents concurrently
-        budget_task = self.budget_agent.run(input_data)
-        visual_task = self.visual_agent.run(input_data)
-        adaptive_task = self.adaptive_agent.run(input_data)
+        hazard_mode = input_data.get("simulate_hazard", "live")
+        live_signals = None
+        if hazard_mode == "live":
+            live_signals = await fetch_live_signals(
+                input_data.get("destination", "Kaunas, Lithuania"),
+                input_data.get("lat"),
+                input_data.get("lon"),
+            )
+
+        api_key, model_name = get_gemini_config()
+        if api_key:
+            llm_data = await generate_trip_with_gemini(input_data, live_signals=live_signals)
+            if llm_data:
+                plan = self._format_gemini_plan(input_data, llm_data, model_name)
+                plan["visual_journey"]["video_path"] = await generate_cinematic_video(
+                    plan["itinerary"]["destination"],
+                    plan["visual_journey"]["overlays"],
+                )
+                if live_signals:
+                    plan["live_signals"] = live_signals
+                return plan
+
+        # Run specialized local agents concurrently (fallback / no-key mode)
+        fallback_input = dict(input_data)
+        if hazard_mode == "live" and live_signals:
+            fallback_input["simulate_hazard"] = "weather" if live_signals.get("weather", {}).get("is_hazard") else "none"
+
+        budget_task = self.budget_agent.run(fallback_input)
+        visual_task = self.visual_agent.run(fallback_input)
+        adaptive_task = self.adaptive_agent.run(fallback_input)
 
         budget_res, visual_res, adaptive_res = await asyncio.gather(
             budget_task, visual_task, adaptive_task
         )
+        visual_res["video_path"] = await generate_cinematic_video(
+            input_data.get("destination", "Kaunas, Lithuania"),
+            visual_res.get("overlays", []),
+        )
+        if hazard_mode == "live" and live_signals:
+            weather_sum = live_signals.get("weather", {}).get("summary", "Checked")
+            headlines = live_signals.get("news", {}).get("headlines", [])
+            adaptive_res["sentiment_summary"] = f"Live Check: {weather_sum} | {live_signals.get('traffic', {}).get('status', '')}"
+            if headlines:
+                adaptive_res["news_headline"] = headlines[0]
 
         # Apply Silent Safety Backbone Rerouting
         # If the AdaptiveAgent recommended changing some activities, let's swap them in the itinerary
@@ -83,37 +235,7 @@ class CentralOrchestrator:
 
         # Monetization adjustments (E4IC Sales Plan)
         is_premium = input_data.get("is_premium", False)
-        
-        monetization = {
-            "tier": "Premium" if is_premium else "Free",
-            "show_ads": not is_premium,
-            "unlocked_features": [
-                "Compound Student Savings Analysis",
-                "Silent Safety Backbone (Active Alert Rerouting)",
-                "Sequential Visual Journey Video Sync"
-            ]
-        }
-        
-        if not is_premium:
-            # Inject CPM ads configuration for the Free Tier
-            monetization["ads"] = [
-                {
-                    "id": "ad-ryanair",
-                    "title": "Fly to Lithuania for Less!",
-                    "content": "Ryanair offers 10% off flights and a free check-in bag for ESNcard holders. Book now!",
-                    "action_url": "https://www.ryanair.com",
-                    "image_url": "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=600&auto=format&fit=crop&q=60"
-                },
-                {
-                    "id": "ad-hostelworld",
-                    "title": "Kaunas City Hostel",
-                    "content": "Sleep in the heart of Laisvės Alėja. Get a 20% discount using code: ESCKAUNAS20",
-                    "action_url": "https://www.hostelworld.com",
-                    "image_url": "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600&auto=format&fit=crop&q=60"
-                }
-            ]
-        else:
-            monetization["unlocked_features"].append("Exclusive ESN partner discount codes (direct booking)")
+        monetization = self._build_monetization(is_premium)
 
         # Consolidate results
         return {
@@ -138,5 +260,6 @@ class CentralOrchestrator:
                 "alerts": alerts,
                 "applied_modifications": applied_modifications
             },
-            "monetization": monetization
+            "monetization": monetization,
+            "llm_metadata": {"provider": "local-deterministic", "model": None, "used_fallback": True}
         }
