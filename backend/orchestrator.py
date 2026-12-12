@@ -3,6 +3,7 @@ from agents import BudgetAgent, VisualAgent, AdaptiveAgent
 from llm_client import generate_trip_with_gemini, get_gemini_config
 from live_signals import fetch_live_signals
 from video_generator import generate_cinematic_video
+from personalize import personalize_days, trip_context, stamp_day_dates
 
 
 class CentralOrchestrator:
@@ -61,14 +62,17 @@ class CentralOrchestrator:
             for act in day_item.get("activities", []):
                 m_cost = max(0.0, float(act.get("mainstream_cost", 0.0)))
                 s_cost = max(0.0, float(act.get("student_cost", m_cost))) if has_isic else m_cost
-                activities.append({
+                activity = {
                     "time": str(act.get("time", "09:00")),
                     "activity": str(act.get("activity", "City Exploration")),
                     "location": str(act.get("location", input_data.get("destination", ""))),
                     "mainstream_cost": round(m_cost, 2),
                     "student_cost": round(s_cost, 2),
-                    "description": str(act.get("description", ""))
-                })
+                    "description": str(act.get("description", "")),
+                }
+                if act.get("category"):
+                    activity["category"] = str(act.get("category"))
+                activities.append(activity)
                 day_student += s_cost
                 day_mainstream += m_cost
 
@@ -76,12 +80,15 @@ class CentralOrchestrator:
             day_mainstream = round(day_mainstream, 2)
             total_student += day_student
             total_mainstream += day_mainstream
-            normalized_days.append({
+            day_payload = {
                 "day": int(day_item.get("day", idx)),
                 "mainstream_cost": day_mainstream,
                 "student_cost": day_student,
-                "activities": activities
-            })
+                "activities": activities,
+            }
+            if day_item.get("focus"):
+                day_payload["focus"] = str(day_item.get("focus"))
+            normalized_days.append(day_payload)
 
         total_student = round(total_student, 2)
         total_mainstream = round(total_mainstream, 2)
@@ -90,6 +97,7 @@ class CentralOrchestrator:
 
         safety_raw = llm_data.get("safety_backbone", {})
         overlays = llm_data.get("visual_overlays", [])
+        stamp_day_dates(normalized_days, input_data.get("start_date"))
 
         return {
             "itinerary": {
@@ -97,6 +105,7 @@ class CentralOrchestrator:
                 "duration": input_data.get("duration", len(normalized_days) or 3),
                 "budget_limit": input_data.get("budget", 150.0),
                 "has_isic": has_isic,
+                **trip_context(input_data),
                 "days": normalized_days,
                 "financials": {
                     "total_mainstream_cost": total_mainstream,
@@ -125,9 +134,8 @@ class CentralOrchestrator:
     async def plan_trip(self, input_data: dict) -> dict:
         """
         Coordinates specialized agents asynchronously.
-        Fetches live weather, news, events, and traffic when simulate_hazard == 'live',
-        uses Google Gemini Free Tier when GEMINI_API_KEY is configured,
-        and falls back to deterministic local agents if needed.
+        PRIMARY: Always try to use Google Gemini for real AI-powered itinerary generation.
+        FALLBACK: Use local agents only if Gemini fails or no API key.
         """
         hazard_mode = input_data.get("simulate_hazard", "live")
         live_signals = None
@@ -138,10 +146,13 @@ class CentralOrchestrator:
                 input_data.get("lon"),
             )
 
+        # TRY GEMINI FIRST - This should be the primary method
         api_key, model_name = get_gemini_config()
         if api_key:
+            print(f"[Orchestrator] Attempting Gemini {model_name}...")
             llm_data = await generate_trip_with_gemini(input_data, live_signals=live_signals)
             if llm_data:
+                print(f"[Orchestrator] ✅ Gemini succeeded - using AI-generated itinerary")
                 plan = self._format_gemini_plan(input_data, llm_data, model_name)
                 plan["visual_journey"]["video_path"] = await generate_cinematic_video(
                     plan["itinerary"]["destination"],
@@ -150,8 +161,13 @@ class CentralOrchestrator:
                 if live_signals:
                     plan["live_signals"] = live_signals
                 return plan
+            else:
+                print(f"[Orchestrator] ❌ Gemini returned None - falling back to local agents")
+        else:
+            print(f"[Orchestrator] No API key configured - using local agents")
 
-        # Run specialized local agents concurrently (fallback / no-key mode)
+        # FALLBACK: Use local agents only if Gemini is unavailable
+        print(f"[Orchestrator] Running local fallback agents...")
         fallback_input = dict(input_data)
         if hazard_mode == "live" and live_signals:
             fallback_input["simulate_hazard"] = "weather" if live_signals.get("weather", {}).get("is_hazard") else "none"
@@ -237,6 +253,8 @@ class CentralOrchestrator:
         is_premium = input_data.get("is_premium", False)
         monetization = self._build_monetization(is_premium)
 
+        personalize_days(final_days, input_data)
+
         # Consolidate results
         return {
             "itinerary": {
@@ -244,6 +262,7 @@ class CentralOrchestrator:
                 "duration": input_data.get("duration", 3),
                 "budget_limit": input_data.get("budget", 150.0),
                 "has_isic": input_data.get("has_isic", False),
+                **trip_context(input_data),
                 "days": final_days,
                 "financials": {
                     "total_mainstream_cost": budget_res["total_mainstream_cost"],

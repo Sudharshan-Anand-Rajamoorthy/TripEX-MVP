@@ -28,6 +28,54 @@
   ::-webkit-scrollbar-thumb:hover {
     background: #4f46e5;
   }
+
+  /* Leaflet map dark theme adjustments */
+  .leaflet-container {
+    background: #0f1419;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+
+  .leaflet-popup-content-wrapper {
+    background: #1e293b;
+    color: #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  }
+
+  .leaflet-popup-tip {
+    background: #1e293b;
+  }
+
+  .leaflet-control-zoom a {
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+    border: 1px solid #334155 !important;
+  }
+
+  .leaflet-control-zoom a:hover {
+    background: #334155 !important;
+  }
+
+  .leaflet-control-attribution {
+    background: rgba(30, 41, 59, 0.8) !important;
+    color: #94a3b8 !important;
+    font-size: 10px !important;
+  }
+
+  .leaflet-control-attribution a {
+    color: #a78bfa !important;
+  }
+
+  /* Pulse animation for destination marker */
+  @keyframes pulse {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.7;
+      transform: scale(1.05);
+    }
+  }
 }
 
 /* Custom Utilities */

@@ -92,9 +92,11 @@ export const VisualJourneyPlayer: React.FC<VisualJourneyPlayerProps> = ({
             <p className="text-xs text-gray-400">Cinematic previews with live student savings overlays</p>
           </div>
         </div>
-        <span className="text-xs px-2 py-1 bg-brand-primary/10 border border-brand-primary/30 rounded text-brand-secondary font-semibold">
-          AI Preview Active
-        </span>
+        <div className="flex gap-2 items-center">
+          <span className="text-xs px-2 py-1 bg-yellow-500/10 border border-yellow-500/30 rounded text-yellow-400 font-semibold">
+            Coming Soon: AI Video
+          </span>
+        </div>
       </div>
 
       {/* Video Container */}

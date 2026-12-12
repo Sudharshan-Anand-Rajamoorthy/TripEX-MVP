@@ -51,6 +51,12 @@ async def generate_cinematic_video(
     overlays: list[dict[str, Any]],
 ) -> str:
     """
+    Placeholder for future cinematic video generation.
+    Currently returns a sample video URL.
+    TODO: Integrate actual video generation library (e.g., MoviePy, FFmpeg)
+    """
+    return FALLBACK_VIDEO_URL
+    """
     Generates (or returns cached) a 16s Ken Burns + crossfade MP4 reel for the
     destination using free Wikimedia photos and local ffmpeg.
     Returns '/static/videos/<hash>.mp4' on success, or FALLBACK_VIDEO_URL.

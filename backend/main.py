@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -38,6 +39,25 @@ class ItineraryRequest(BaseModel):
     simulate_hazard: str = "live" # "live", "weather", "transit", or "none"
     lat: Optional[float] = None
     lon: Optional[float] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    travel_party: str = "solo"
+    travel_party_note: Optional[str] = None
+    interests: List[str] = []
+    interests_note: Optional[str] = None
+
+
+def _resolve_duration(req: ItineraryRequest) -> int:
+    if req.start_date and req.end_date:
+        try:
+            start = datetime.strptime(req.start_date, "%Y-%m-%d")
+            end = datetime.strptime(req.end_date, "%Y-%m-%d")
+            span = (end - start).days + 1
+            if 1 <= span <= 14:
+                return span
+        except ValueError:
+            pass
+    return max(1, min(int(req.duration), 14))
 
 class JournalUploadRequest(BaseModel):
     title: str
@@ -59,12 +79,18 @@ async def generate_itinerary(req: ItineraryRequest):
         plan = await orchestrator.plan_trip({
             "destination": req.destination,
             "budget": req.budget,
-            "duration": req.duration,
+            "duration": _resolve_duration(req),
             "has_isic": req.has_isic,
             "is_premium": req.is_premium,
             "simulate_hazard": req.simulate_hazard,
             "lat": req.lat,
             "lon": req.lon,
+            "start_date": req.start_date,
+            "end_date": req.end_date,
+            "travel_party": req.travel_party,
+            "travel_party_note": req.travel_party_note,
+            "interests": req.interests,
+            "interests_note": req.interests_note,
         })
         return plan
     except Exception as e:
