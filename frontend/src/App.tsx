@@ -9,7 +9,7 @@ import { JourneyJournal } from './components/JourneyJournal';
 import { buildLocalPlan, type ItineraryResponse, type SafetyRecommendation, type TripRequest } from './lib/tripPlan';
 import './App.css';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8000' : 'https://tripex-mvp.onrender.com');
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 function App() {
   const [isPremium, setIsPremium] = useState(false);

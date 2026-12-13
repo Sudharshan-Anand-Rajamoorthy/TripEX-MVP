@@ -1,150 +1,103 @@
-# TripEX ✈️⭐
+# TripEX
 
-> **Optimize your travel, unlock student savings, and travel safely with multi-agent AI.**
+TripEX is a local-first travel-planning prototype for students and budget-conscious travelers. It turns a destination, dates, budget, travel party, and interests into a day-by-day itinerary, with optional student discounts, map enrichment, and safety context.
 
-TripEX is an intelligent, multi-agent travel planning assistant designed specifically for students and budget-conscious travelers (with deep integrations for ISIC and Erasmus entitlements). It automates multi-variable budget optimization, monitors live hazards for silent safety rerouting, and visualizes travel itineraries through synced media timelines.
+The application is intended to run on your own computer. There is no hosted TripEX website or hosted backend. GitHub Actions validates changes; it does not deploy the application.
 
----
+## What it does
 
-## 📸 Demo & Visuals
+- Builds itineraries around a budget, dates, interests, and travel party.
+- Uses a deterministic local planner when the backend is unavailable, and can use Gemini when configured.
+- Shows itinerary activities on a map. Google Maps features require a browser API key; some place details also require a server API key.
+- Adds safety and live-signal context where available. Third-party data requires an internet connection and may be unavailable.
+- Includes prototype student-savings, premium-tier, alerts, and journal UI. These are demonstrations, not bookings, verified discounts, persistent journal storage, or emergency services.
 
-Here is an overview of the TripEX experience:
+## Stack
 
-<img width="1917" height="1052" alt="image" src="https://github.com/user-attachments/assets/6bcb3f40-e86d-4369-ae0c-c01f83e6c303" />
+- Frontend: React 19, TypeScript, Vite, Tailwind CSS
+- Backend: Python, FastAPI, Uvicorn
+- Local storage: SQLite (`backend/tripex.db`)
 
-<img width="1917" height="1053" alt="image" src="https://github.com/user-attachments/assets/d5d0746c-9a38-4249-bb33-376e6efd5ff2" />
+## Run locally
 
-<img width="1917" height="1052" alt="image" src="https://github.com/user-attachments/assets/2a8db4da-95dc-4960-b217-46c18fd23507" />
+Prerequisites: Node.js 20.19+ (or 22.12+) and Python 3.10+.
 
----
+1. In a terminal, install and start the backend:
 
-## 🎯 What Problem It Solves
+   ```bash
+   cd backend
+   python -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   python db_seed.py
+   python main.py
+   ```
 
-Planning budget-friendly student travel is tedious:
-1. **Perk Fragmentation:** Navigating hundreds of scattered student discounts (ISIC, ESN, local transport concessions) is exhausting.
-2. **Dynamic Risk Management:** Unexpected weather, transport strikes, or safety disruptions force manual, last-minute rerouting.
-3. **Immersive Travel Context:** Traditional list-based itineraries fail to convey the visual vibe of destinations before arrival.
+   The API listens only on `127.0.0.1:8000`. Interactive API docs are at <http://127.0.0.1:8000/docs>. The seed script creates/refreshes the local sample discounts and attractions in `backend/tripex.db`.
 
-**TripEX** bridges these gaps by running specialized AI agents concurrently to compile a budget-optimized, hazard-aware, visually mapped itinerary in seconds.
+2. In a second terminal, install and start the frontend:
 
----
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
 
-## 🚀 Key Features
+   Open the local URL printed by Vite (normally <http://localhost:5173>). Keep both terminals running while using the backend-powered planner.
 
-* **Multi-Variable Budget Optimization ([`BudgetAgent`](file:///c:/Users/goofy/TripEX/backend/agents.py#L16)):** Automatically allocates lodging, local transit, meals, and sightseeing within your specified cap. If the ISIC flag is set, it injects student pricing and targets a **30-40% saving bracket** by compounding student perks.
-* **Silent Safety Backbone ([`AdaptiveAgent`](file:///c:/Users/goofy/TripEX/backend/agents.py#L321)):** Monitors real-time events (weather, strikes). If a hazard is detected, it automatically swaps affected outdoor activities with safe alternatives, recalculates daily expenses, and maintains the target student discount bracket.
-* **Sequential Visual Journey ([`VisualAgent`](file:///c:/Users/goofy/TripEX/backend/agents.py#L266)):** Synchronizes the itinerary with cinematic previews, overlaying timeline events (cost details, savings checkpoints) at precise timestamps.
-* **Journey Journal:** Upload thoughts and photos to instantly create shareable recap cards complete with calculated ESN/ISIC savings indicators.
-* **Tiered Monetization:** Implements a realistic Free vs. Premium model. The Free tier displays CPM ads tailored to student travelers (e.g., Ryanair, Hostelworld discounts), while the Premium tier provides a clean, ad-free UI.
+On Windows PowerShell, activate the virtual environment with `.venv\Scripts\Activate.ps1` instead of `source .venv/bin/activate`.
 
----
+If the backend is stopped or unreachable, the frontend can still create a browser-generated sample itinerary. Backend features such as server-side Gemini generation and place enrichment will not be available in that mode.
 
-## 🛠️ Tech Stack
+## Optional integrations
 
-* **Frontend:** React 18, TypeScript, Vite, TailwindCSS
-* **Backend:** FastAPI, Uvicorn, SQLite3 (database storage)
-* **Agent Architecture:** Python-based asynchronous Multi-Agent Orchestrator
+No API keys are needed to start the application. To enable integrations, copy the examples and add only the keys you intend to use:
 
----
-
-## 🧬 Architecture & Workflow
-
-TripEX utilizes a central orchestrator that fans out requests to specialized sub-agents asynchronously to reduce planning latency:
-
-```mermaid
-graph TD
-    A[React Frontend] -->|1. POST /api/itinerary| B[FastAPI Backend]
-    B -->|2. Orchestrate| C[CentralOrchestrator]
-    C -->|3a. Calculate Costs| D[BudgetAgent]
-    C -->|3b. Fetch Previews| E[VisualAgent]
-    C -->|3c. Assess Hazards| F[AdaptiveAgent]
-    D & E & F -->|4. Resolve & Gather| C
-    C -->|5. Apply Safety Rerouting & Ad Injection| C
-    C -->|6. JSON Response| B
-    B -->|7. Render UI| A
-```
-
----
-
-## 📦 Installation & Setup
-
-### Prerequisites
-* **Node.js** (v18 or higher)
-* **Python** (v3.10 or higher)
-
-### 1. Clone and Setup Database
-Ensure the database is initialized. Run the seeding script in the `backend` folder:
 ```bash
-cd backend
-pip install -r requirements.txt
-python db_seed.py
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-### 2. Run the Backend API
-Start the FastAPI server:
+- `GEMINI_API_KEY` (backend): enables Gemini itinerary generation. Without it, the backend uses its local planner.
+- `GOOGLE_MAPS_API_KEY` (backend): enables Google Places enrichment and supported live traffic lookups.
+- `VITE_GOOGLE_MAPS_API_KEY` (frontend): enables the Google Maps JavaScript map. This key is exposed to the browser; restrict it to the local development origin and the required Maps APIs in Google Cloud.
+- `OPENWEATHER_API_KEY` and `TICKETMASTER_API_KEY` (backend): optional weather and event data providers. Open-Meteo and other no-key sources may still be used.
+- `VITE_API_URL` (frontend): optional backend URL override. Leave it unset for the local default, `http://localhost:8000`.
+
+Never commit `.env` files or put server-side keys in frontend variables. External integrations make outbound requests to their providers; local hosting does not mean the application is fully offline.
+
+## API
+
+The local FastAPI service exposes:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | API health/message |
+| `POST` | `/api/itinerary` | Generate an itinerary |
+| `GET` | `/api/places/suggest` | Suggest destinations |
+| `GET` | `/api/places/photo` | Retrieve a place photo |
+| `GET` | `/api/places/cache-stats` | Inspect the local places cache |
+| `GET` | `/api/alerts` | Return prototype alert data |
+| `POST` | `/api/journal/upload` | Return a prototype journal response (does not persist uploads) |
+
+The request and response schemas are available in the local Swagger UI at `/docs`.
+
+## Checks
+
 ```bash
-python main.py
-```
-The backend API will run on `http://127.0.0.1:8000`. You can access the interactive Swagger docs at `http://127.0.0.1:8000/docs`.
-
-### 3. Run the Frontend App
-Open a new terminal window:
-```bash
-cd frontend
-npm install
-npm run dev
-```
-The frontend application will start on `http://localhost:5173`.
-
----
-
-## ⚙️ Environment Variables
-
-Create a `.env` file in the `backend/` directory if you wish to configure host ports:
-
-```env
-PORT=8000
-HOST=127.0.0.1
+cd frontend && npm run build
+cd ../backend
+python -m compileall -q .
+python test_security.py
 ```
 
----
+The CI workflow runs the frontend build and backend compile/security checks on pushes and pull requests. It is validation only, not a deployment workflow.
 
-## 🔌 API Documentation
+## Repository layout
 
-### 1. Generate Itinerary
-* **Endpoint:** `POST /api/itinerary`
-* **Request Body:**
-```json
-{
-  "destination": "Kaunas, Lithuania",
-  "budget": 150.0,
-  "duration": 3,
-  "has_isic": true,
-  "is_premium": false,
-  "simulate_hazard": "weather"
-}
+```text
+backend/      FastAPI service, itinerary agents, SQLite data and tests
+frontend/     React/Vite user interface
+mock-api/     Legacy sample JSON fixtures; not used or served by the application
+.github/      CI validation workflow
 ```
-
-### 2. Fetch Active Alerts
-* **Endpoint:** `GET /api/alerts`
-* **Response:** Returns active global alerts for the main landing page.
-
-### 3. Upload Travel Journal
-* **Endpoint:** `POST /api/journal/upload`
-* **Request Body:**
-```json
-{
-  "title": "My Kaunas Adventure",
-  "content": "Had the best time visiting the Kaunas Castle...",
-  "mood": "happy",
-  "has_isic": true
-}
-```
-
----
-
-## 🔮 Future Improvements
-
-* 🛩️ **Real-time API integrations:** Connect live flight aggregates (Ryanair, Wizz Air) and direct hostel booking channels.
-* 🧠 **LLM-Powered Dynamic Agents:** Transition from static attraction pools to active LLM agents utilizing Retrieval-Augmented Generation (RAG) for global coverage.
-* 👥 **Group Planning Mode:** Allow multiple Erasmus students to sync budgets, split bills, and vote on activities in real-time.
