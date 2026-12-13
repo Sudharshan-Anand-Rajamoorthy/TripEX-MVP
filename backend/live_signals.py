@@ -1,5 +1,8 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 import os
+import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Any, Optional
@@ -41,13 +44,14 @@ WMO_WEATHER_CODES = {
 
 async def suggest_places(query: str, count: int = 6) -> list[dict[str, Any]]:
     """Query Open-Meteo Geocoding API (free, no API key) for destination autocomplete."""
-    clean_q = query.strip()
+    clean_q = query.strip()[:80]
     if len(clean_q) < 2:
         return []
+    safe_count = min(8, max(1, count))
 
     params = {
         "name": clean_q,
-        "count": count,
+        "count": safe_count,
         "language": "en",
         "format": "json",
     }
@@ -135,41 +139,103 @@ async def _fetch_weather(city: str, lat: Optional[float], lon: Optional[float]) 
 
 
 async def _fetch_google_news(city: str) -> dict[str, Any]:
-    query = urllib.parse.quote(f'"{city}" (weather OR strike OR transit OR traffic OR festival OR alert)')
+    query = urllib.parse.quote(
+        f'"{city}" (weather OR storm OR strike OR protest OR gathering OR festival OR accident OR transit OR traffic OR closure)'
+    )
     url = f"{GOOGLE_NEWS_RSS_URL}?q={query}&hl=en-US&gl=US&ceid=US:en"
     try:
         async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
             resp = await client.get(url)
             resp.raise_for_status()
             root = ET.fromstring(resp.text)
-        headlines = []
-        for item in root.findall("./channel/item")[:5]:
-            title_el = item.find("title")
-            if title_el is not None and title_el.text:
-                headlines.append(title_el.text.strip())
-        return {"source": "google-news-rss", "headlines": headlines}
+
+        now_utc = datetime.now(timezone.utc)
+        cutoff = now_utc - timedelta(days=7)
+        seen_titles: set[str] = set()
+        articles: list[dict[str, Any]] = []
+        headlines: list[str] = []
+
+        for item in root.findall("./channel/item"):
+            raw_title = (item.findtext("title") or "").strip()
+            if not raw_title:
+                continue
+
+            # Extract source from <source> element or trailing " - Publisher"
+            source_el = item.find("source")
+            publisher = (source_el.text or "").strip() if source_el is not None else ""
+            clean_title = raw_title
+            if not publisher and " - " in raw_title:
+                clean_title, publisher = raw_title.rsplit(" - ", 1)
+            elif publisher and raw_title.endswith(f" - {publisher}"):
+                clean_title = raw_title[: -(len(publisher) + 3)].strip()
+
+            norm_key = re.sub(r"[^a-z0-9]+", " ", clean_title.lower()).strip()
+            if not norm_key or norm_key in seen_titles:
+                continue
+
+            pub_raw = (item.findtext("pubDate") or "").strip()
+            pub_iso = None
+            if pub_raw:
+                try:
+                    dt = parsedate_to_datetime(pub_raw)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    if dt < cutoff:
+                        continue  # Drop outdated news older than 7 days
+                    pub_iso = dt.astimezone(timezone.utc).isoformat()
+                except Exception:
+                    pub_iso = pub_raw
+
+            seen_titles.add(norm_key)
+            link = (item.findtext("link") or "").strip()
+            headlines.append(raw_title)
+            articles.append({
+                "title": clean_title,
+                "raw_title": raw_title,
+                "source": publisher or "Google News",
+                "url": link,
+                "published_at": pub_iso,
+            })
+            if len(articles) >= 8:
+                break
+
+        return {
+            "source": "google-news-rss",
+            "headlines": headlines,
+            "articles": articles,
+        }
     except Exception:
-        return {"source": "unavailable", "headlines": []}
+        return {"source": "unavailable", "headlines": [], "articles": []}
 
 
-async def _fetch_events(city: str) -> dict[str, Any]:
+async def _fetch_events(
+    city: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> dict[str, Any]:
     tm_key = _load_env_key("TICKETMASTER_API_KEY")
     if not tm_key:
         return {"source": "not_configured", "events": []}
     try:
+        params: dict[str, Any] = {"apikey": tm_key, "city": city, "size": 5, "sort": "date,asc"}
+        if start_date:
+            params["startDateTime"] = f"{start_date}T00:00:00Z"
+        if end_date:
+            params["endDateTime"] = f"{end_date}T23:59:59Z"
         async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
-                TICKETMASTER_EVENTS_URL,
-                params={"apikey": tm_key, "city": city, "size": 5, "sort": "date,asc"},
-            )
+            resp = await client.get(TICKETMASTER_EVENTS_URL, params=params)
             resp.raise_for_status()
             data = resp.json()
         events = []
         for ev in data.get("_embedded", {}).get("events", []):
+            venue_obj = (ev.get("_embedded", {}).get("venues") or [{}])[0]
+            loc = venue_obj.get("location") or {}
             events.append({
                 "name": ev.get("name"),
                 "date": ev.get("dates", {}).get("start", {}).get("localDate"),
-                "venue": (ev.get("_embedded", {}).get("venues") or [{}])[0].get("name"),
+                "venue": venue_obj.get("name"),
+                "lat": float(loc["latitude"]) if loc.get("latitude") else None,
+                "lon": float(loc["longitude"]) if loc.get("longitude") else None,
             })
         return {"source": "ticketmaster", "events": events}
     except Exception:
@@ -210,6 +276,8 @@ async def fetch_live_signals(
     destination: str,
     lat: Optional[float] = None,
     lon: Optional[float] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
 ) -> dict[str, Any]:
     """Fetch live weather, Google News RSS, events, and traffic signals concurrently."""
     city = destination.split(",")[0].strip() or destination
@@ -222,13 +290,14 @@ async def fetch_live_signals(
     weather, news, events, traffic = await asyncio.gather(
         _fetch_weather(city, lat, lon),
         _fetch_google_news(city),
-        _fetch_events(city),
+        _fetch_events(city, start_date=start_date, end_date=end_date),
         _fetch_traffic(lat, lon),
     )
 
     return {
         "city": city,
         "coordinates": {"lat": lat, "lon": lon},
+        "checked_at": datetime.now(timezone.utc).isoformat(),
         "weather": weather,
         "news": news,
         "events": events,

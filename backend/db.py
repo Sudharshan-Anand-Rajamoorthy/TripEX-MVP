@@ -63,6 +63,42 @@ def init_db():
     )
     """)
 
+    # Places Cache - Google Places API data cache
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS places_cache (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        query_hash TEXT UNIQUE NOT NULL,
+        query_text TEXT NOT NULL,
+        destination TEXT NOT NULL,
+        place_id TEXT,
+        place_name TEXT,
+        formatted_address TEXT,
+        lat REAL,
+        lon REAL,
+        rating REAL,
+        user_ratings_total INTEGER,
+        price_level INTEGER,
+        photo_reference TEXT,
+        photo_width INTEGER,
+        photo_height INTEGER,
+        types TEXT,
+        is_resolved INTEGER DEFAULT 1,
+        resolution_confidence TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMP,
+        api_response TEXT
+    )
+    """)
+
+    # Indexes for places cache
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_query_hash ON places_cache(query_hash)
+    """)
+    
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_destination ON places_cache(destination)
+    """)
+
     conn.commit()
     conn.close()
 

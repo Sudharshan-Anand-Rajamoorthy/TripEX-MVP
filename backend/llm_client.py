@@ -1,11 +1,18 @@
 import asyncio
+import hashlib
 import json
 import os
+import time
 from typing import Any, Optional
 import httpx
 
+from security import sanitize_text
+
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+_GEMINI_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_GEMINI_CACHE_TTL_SECONDS = 600
+_GEMINI_CACHE_MAX_ITEMS = 64
 
 
 def _load_env_key(key: str) -> Optional[str]:
@@ -52,17 +59,40 @@ async def generate_trip_with_gemini(
     if not api_key:
         return None
 
-    destination = input_data.get("destination", "Kaunas, Lithuania")
-    budget = float(input_data.get("budget", 150.0))
-    duration = int(input_data.get("duration", 3))
+    destination = sanitize_text(input_data.get("destination", "Kaunas, Lithuania"), 100) or "Kaunas, Lithuania"
+    budget = min(10000.0, max(20.0, float(input_data.get("budget", 150.0))))
+    duration = min(14, max(1, int(input_data.get("duration", 3))))
     has_isic = bool(input_data.get("has_isic", False))
-    simulate_hazard = input_data.get("simulate_hazard", "live")
-    start_date = input_data.get("start_date") or "unspecified"
-    end_date = input_data.get("end_date") or "unspecified"
-    travel_party = input_data.get("travel_party") or "solo"
-    travel_party_note = input_data.get("travel_party_note") or ""
-    interests = input_data.get("interests") or []
-    interests_note = input_data.get("interests_note") or ""
+    simulate_hazard = sanitize_text(input_data.get("simulate_hazard", "live"), 20)
+    start_date = sanitize_text(str(input_data.get("start_date") or "unspecified"), 20)
+    end_date = sanitize_text(str(input_data.get("end_date") or "unspecified"), 20)
+    travel_party = sanitize_text(str(input_data.get("travel_party") or "solo"), 24)
+    travel_party_note = sanitize_text(str(input_data.get("travel_party_note") or ""), 160)
+    interests = [sanitize_text(str(i), 30) for i in (input_data.get("interests") or [])[:10]]
+    interests_note = sanitize_text(str(input_data.get("interests_note") or ""), 160)
+    user_prompt = sanitize_text(str(input_data.get("user_prompt") or ""), 300)
+
+    cache_key = hashlib.sha256(
+        json.dumps(
+            {
+                "destination": destination.lower(),
+                "budget": round(budget, 2),
+                "duration": duration,
+                "has_isic": has_isic,
+                "simulate_hazard": simulate_hazard,
+                "start_date": start_date,
+                "end_date": end_date,
+                "travel_party": travel_party,
+                "interests": sorted(interests),
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+
+    now = time.monotonic()
+    cached_entry = _GEMINI_CACHE.get(cache_key)
+    if cached_entry and cached_entry[0] > now:
+        return cached_entry[1]
 
     live_context_block = ""
     if simulate_hazard == "live" and live_signals:
@@ -93,6 +123,7 @@ TRIP PARAMETERS:
 - Travel Party: {travel_party} ({travel_party_note or 'standard'})
 - Interests: {', '.join(interests) if interests else 'general'}
 - Has ISIC Card: {has_isic}
+- User Notes / Preferences: {user_prompt or 'none'}
 
 {live_context_block}
 
@@ -258,12 +289,18 @@ CRITICAL RULES:
 - Provide exactly 4 visual overlays with appropriate time_seconds
 """.strip()
 
-    url = f"{GEMINI_API_BASE}/{model}:generateContent?key={api_key}"
+    url = f"{GEMINI_API_BASE}/{model}:generateContent"
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json",
+    }
+    max_output_tokens = min(4096, 650 * duration + 800)
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
             "temperature": 0.4,
+            "maxOutputTokens": max_output_tokens,
         },
     }
 
@@ -271,7 +308,7 @@ CRITICAL RULES:
         data = None
         async with httpx.AsyncClient(timeout=30.0) as client:
             for attempt in range(3):
-                resp = await client.post(url, json=payload)
+                resp = await client.post(url, json=payload, headers=headers)
                 if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
                     await asyncio.sleep(1.0 * (attempt + 1))
                     continue
@@ -299,6 +336,10 @@ CRITICAL RULES:
         if not isinstance(parsed, dict) or not parsed.get("days"):
             print(f"[Gemini] Unexpected JSON shape: {str(parsed)[:200]}")
             return None
+
+        if len(_GEMINI_CACHE) >= _GEMINI_CACHE_MAX_ITEMS:
+            _GEMINI_CACHE.clear()
+        _GEMINI_CACHE[cache_key] = (time.monotonic() + _GEMINI_CACHE_TTL_SECONDS, parsed)
         return parsed
     except Exception as e:
         print(f"[Gemini] Error calling {model}: {type(e).__name__}")

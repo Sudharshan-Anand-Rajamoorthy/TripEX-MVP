@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Compass, Sparkles } from 'lucide-react';
-import { ItineraryBuilderV2 } from './components/ItineraryBuilderV2';
+import { AlertCircle, Compass, Sparkles, ArrowLeft } from 'lucide-react';
+import { PromptBasedPlanner } from './components/PromptBasedPlanner';
+import { ItineraryWithMap } from './components/ItineraryWithMap';
 import { AdaptiveAlert } from './components/AdaptiveAlert';
 import { VisualJourneyPlayer } from './components/VisualJourneyPlayer';
 import { MonetizationPanel } from './components/MonetizationPanel';
 import { JourneyJournal } from './components/JourneyJournal';
-import { TripItinerary } from './components/TripItinerary';
-import { TripMap } from './components/TripMap';
-import { buildLocalPlan, type ItineraryResponse, type TripRequest } from './lib/tripPlan';
+import { buildLocalPlan, type ItineraryResponse, type SafetyRecommendation, type TripRequest } from './lib/tripPlan';
 import './App.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8000' : 'https://tripex-mvp.onrender.com');
@@ -19,7 +18,6 @@ function App() {
   const [screen, setScreen] = useState<'plan' | 'trip'>('plan');
   const [trip, setTrip] = useState<TripRequest | null>(null);
   const [itineraryData, setItineraryData] = useState<ItineraryResponse | null>(null);
-  const [activeDay, setActiveDay] = useState(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadingStages = [
@@ -79,17 +77,41 @@ function App() {
       if (!response.ok) throw new Error('API server returned error');
       const data = await response.json();
       setItineraryData(data);
-      setActiveDay(1);
       setScreen('trip');
     } catch (err) {
       console.warn('Backend API not reachable. Building the itinerary in the browser.', err);
       setErrorMsg('Live planner is offline. This itinerary was built in the browser from your dates and picks.');
       setItineraryData(buildLocalPlan(params, isPremium));
-      setActiveDay(1);
       setScreen('trip');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleApplyRecommendation = (rec: SafetyRecommendation) => {
+    setItineraryData((prev) => {
+      if (!prev) return prev;
+      const updatedDays = prev.itinerary.days.map((day) => {
+        if (day.day !== rec.day) return day;
+        return {
+          ...day,
+          activities: day.activities.map((act) =>
+            act.activity === rec.original_activity
+              ? {
+                  ...act,
+                  activity: rec.recommended_activity,
+                  location: rec.recommended_location || act.location,
+                  description: `${rec.reason} (Approved adjustment)`,
+                }
+              : act
+          ),
+        };
+      });
+      return {
+        ...prev,
+        itinerary: { ...prev.itinerary, days: updatedDays },
+      };
+    });
   };
 
   const currentItinerary = itineraryData?.itinerary;
@@ -160,49 +182,94 @@ function App() {
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        <div className={screen === 'plan' ? 'max-w-4xl mx-auto' : 'hidden'}>
-          <div className="mb-6 text-center md:text-left">
-            <p className="text-sm text-gray-300 leading-relaxed">
-              Add multiple cities, set dates and budget, choose your travel style, and let AI create your perfect itinerary.
-            </p>
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        {screen === 'plan' && (
+          <div className="max-w-4xl mx-auto">
+            <div className="mb-8 text-center">
+              <h2 className="text-3xl md:text-4xl font-black mb-3">
+                Plan your perfect trip with AI
+              </h2>
+              <p className="text-gray-400 leading-relaxed max-w-2xl mx-auto">
+                Simply describe your trip in natural language. Our AI will create a detailed, budget-optimized itinerary with student discounts and show it on an interactive map.
+              </p>
+            </div>
+            <PromptBasedPlanner onGenerate={handleGenerate} isLoading={isLoading} />
           </div>
-          <ItineraryBuilderV2 apiBaseUrl={API_BASE_URL} onGenerate={handleGenerate} isLoading={isLoading} />
-        </div>
+        )}
 
         {screen === 'trip' && currentItinerary && trip && derivedMonetization && (
           <div className="space-y-8">
-            <TripItinerary
-              itinerary={currentItinerary}
-              trip={trip}
-              activeDay={activeDay}
-              onSelectDay={setActiveDay}
-              onEdit={() => setScreen('plan')}
-            />
+            {/* Back Button */}
+            <button
+              onClick={() => setScreen('plan')}
+              className="flex items-center gap-2 text-sm font-semibold text-gray-400 hover:text-white transition group"
+            >
+              <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition" />
+              Plan a different trip
+            </button>
 
-            <TripMap
+            {/* Header */}
+            <div className="glass-panel rounded-3xl p-6 md:p-8">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-brand-secondary font-bold">
+                    Your Personalized Itinerary
+                  </p>
+                  <h1 className="text-3xl md:text-4xl font-black mt-2 mb-3">
+                    {currentItinerary.destination}
+                  </h1>
+                  <div className="flex flex-wrap gap-4 text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className="text-gray-400">Duration:</span>
+                      <span className="font-bold text-white">{currentItinerary.duration} days</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-gray-400">Budget:</span>
+                      <span className="font-bold text-brand-success">€{currentItinerary.budget_limit}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-gray-400">Total Cost:</span>
+                      <span className="font-bold text-brand-success">
+                        €{currentItinerary.financials?.total_student_cost || 0}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-gray-400">Savings:</span>
+                      <span className="font-bold text-brand-primary">
+                        €{currentItinerary.financials?.savings_value || 0}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Itinerary with Side-by-Side Map */}
+            <ItineraryWithMap
               destination={currentItinerary.destination}
+              days={currentItinerary.days}
               lat={trip.lat}
               lon={trip.lon}
-              days={currentItinerary.days}
-              activeDay={activeDay}
+              totalBudget={currentItinerary.budget_limit}
+              totalCost={currentItinerary.financials?.total_student_cost || 0}
+              savings={currentItinerary.financials?.savings_value || 0}
             />
 
-            <AdaptiveAlert
-              newsHeadline={itineraryData?.safety_backbone?.news_headline || ''}
-              sentimentSummary={itineraryData?.safety_backbone?.sentiment_summary || ''}
-              alerts={itineraryData?.safety_backbone?.alerts || []}
-              modifications={itineraryData?.safety_backbone?.applied_modifications || []}
-              weatherIcon={itineraryData?.safety_backbone?.weather_icon}
-              weatherDescription={itineraryData?.safety_backbone?.weather_description}
-              temperature={itineraryData?.safety_backbone?.temperature}
-            />
+            {/* Safety Backbone */}
+            {itineraryData?.safety_backbone && (
+              <AdaptiveAlert
+                safety={itineraryData.safety_backbone}
+                onApplyRecommendation={handleApplyRecommendation}
+              />
+            )}
 
+            {/* Additional Features */}
             <section className="space-y-6 pt-4 border-t border-brand-border">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.18em] text-gray-500 font-bold">After the itinerary</p>
-                <h2 className="text-xl font-bold mt-1">Preview, journal, and offers</h2>
-                <p className="text-sm text-gray-400 mt-1">The days above are the plan. These sit behind it.</p>
+                <p className="text-[11px] uppercase tracking-[0.18em] text-gray-500 font-bold">
+                  Additional Features
+                </p>
+                <h2 className="text-xl font-bold mt-1">Video Preview & Travel Journal</h2>
               </div>
 
               <VisualJourneyPlayer

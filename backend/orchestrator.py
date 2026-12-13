@@ -4,6 +4,8 @@ from llm_client import generate_trip_with_gemini, get_gemini_config
 from live_signals import fetch_live_signals
 from video_generator import generate_cinematic_video
 from personalize import personalize_days, trip_context, stamp_day_dates
+from places_service import enrich_itinerary_days
+from safety_intelligence import assess_safety_intelligence
 
 
 class CentralOrchestrator:
@@ -144,6 +146,8 @@ class CentralOrchestrator:
                 input_data.get("destination", "Kaunas, Lithuania"),
                 input_data.get("lat"),
                 input_data.get("lon"),
+                start_date=input_data.get("start_date"),
+                end_date=input_data.get("end_date"),
             )
 
         # TRY GEMINI FIRST - This should be the primary method
@@ -154,9 +158,30 @@ class CentralOrchestrator:
             if llm_data:
                 print(f"[Orchestrator] ✅ Gemini succeeded - using AI-generated itinerary")
                 plan = self._format_gemini_plan(input_data, llm_data, model_name)
+                
+                # ENRICH WITH GOOGLE PLACES DATA
+                print(f"[Orchestrator] Enriching itinerary with Google Places data...")
+                try:
+                    enriched_days = await enrich_itinerary_days(
+                        plan["itinerary"]["days"],
+                        input_data.get("destination", ""),
+                        input_data.get("lat"),
+                        input_data.get("lon"),
+                    )
+                    plan["itinerary"]["days"] = enriched_days
+                    print(f"[Orchestrator] ✅ Place enrichment complete")
+                except Exception as e:
+                    print(f"[Orchestrator] ⚠️  Place enrichment failed: {e}")
+                    # Continue without enrichment - don't break the flow
+                
                 plan["visual_journey"]["video_path"] = await generate_cinematic_video(
                     plan["itinerary"]["destination"],
                     plan["visual_journey"]["overlays"],
+                )
+                plan["safety_backbone"] = await assess_safety_intelligence(
+                    plan["itinerary"],
+                    live_signals,
+                    hazard_mode=hazard_mode,
                 )
                 if live_signals:
                     plan["live_signals"] = live_signals
@@ -256,29 +281,30 @@ class CentralOrchestrator:
         personalize_days(final_days, input_data)
 
         # Consolidate results
+        itinerary_obj = {
+            "destination": input_data.get("destination", "Kaunas, Lithuania"),
+            "duration": input_data.get("duration", 3),
+            "budget_limit": input_data.get("budget", 150.0),
+            "has_isic": input_data.get("has_isic", False),
+            **trip_context(input_data),
+            "days": final_days,
+            "financials": {
+                "total_mainstream_cost": budget_res["total_mainstream_cost"],
+                "total_student_cost": budget_res["total_student_cost"],
+                "savings_value": budget_res["savings_value"],
+                "savings_percentage": budget_res["savings_percentage"]
+            },
+            "erasmus_perks": budget_res["erasmus_perks"]
+        }
+        safety_report = await assess_safety_intelligence(
+            itinerary_obj,
+            live_signals,
+            hazard_mode=hazard_mode,
+        )
         return {
-            "itinerary": {
-                "destination": input_data.get("destination", "Kaunas, Lithuania"),
-                "duration": input_data.get("duration", 3),
-                "budget_limit": input_data.get("budget", 150.0),
-                "has_isic": input_data.get("has_isic", False),
-                **trip_context(input_data),
-                "days": final_days,
-                "financials": {
-                    "total_mainstream_cost": budget_res["total_mainstream_cost"],
-                    "total_student_cost": budget_res["total_student_cost"],
-                    "savings_value": budget_res["savings_value"],
-                    "savings_percentage": budget_res["savings_percentage"]
-                },
-                "erasmus_perks": budget_res["erasmus_perks"]
-            },
+            "itinerary": itinerary_obj,
             "visual_journey": visual_res,
-            "safety_backbone": {
-                "sentiment_summary": adaptive_res["sentiment_summary"],
-                "news_headline": adaptive_res["news_headline"],
-                "alerts": alerts,
-                "applied_modifications": applied_modifications
-            },
+            "safety_backbone": safety_report,
             "monetization": monetization,
             "llm_metadata": {"provider": "local-deterministic", "model": None, "used_fallback": True}
         }

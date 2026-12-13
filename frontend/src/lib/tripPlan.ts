@@ -14,6 +14,7 @@ export interface TripRequest {
   travel_party_note?: string;
   interests: string[];
   interests_note?: string;
+  user_prompt?: string;
 }
 
 export interface Activity {
@@ -60,21 +61,82 @@ export interface Itinerary {
   erasmus_perks: { partner: string; discount_desc: string; criteria: string }[];
 }
 
+export interface SafetyIncident {
+  id: string;
+  category: string;
+  title: string;
+  severity: string;
+  itinerary_relevance: string;
+  source: string;
+  published_at?: string;
+  url?: string | null;
+  affected_activity?: string | null;
+  affected_day?: number | null;
+  affected_time?: string | null;
+  distance_km?: number | null;
+  geo_scope?: string;
+}
+
+export interface SafetyImpact {
+  incident_id: string;
+  day: number;
+  time: string;
+  activity: string;
+  impact_level: string;
+  reason: string;
+}
+
+export interface SafetyRecommendation {
+  id: string;
+  day: number;
+  time: string;
+  original_activity: string;
+  recommended_activity: string;
+  recommended_location: string;
+  reason: string;
+  route_advice?: string;
+  distance_km?: number | null;
+  auto_applied?: boolean;
+}
+
+export interface SafetyBackbone {
+  status?: 'all_clear' | 'attention_required' | 'action_recommended';
+  status_label?: string;
+  last_updated?: string;
+  monitoring_status?: {
+    mode: string;
+    weather: string;
+    incidents: string;
+    gatherings: string;
+    traffic: string;
+  };
+  data_gaps?: string[];
+  conditions?: {
+    weather: string;
+    weather_source?: string;
+    incidents_count: number;
+    gatherings_count: number;
+    traffic: string;
+  };
+  verified_incidents?: SafetyIncident[];
+  itinerary_impacts?: SafetyImpact[];
+  recommended_actions?: SafetyRecommendation[];
+  sentiment_summary: string;
+  news_headline: string;
+  alerts: { id: string; type: string; title: string; message: string; severity: string }[];
+  applied_modifications: { original: string; rerouted_to: string; reason: string }[];
+  weather_icon?: string;
+  weather_description?: string;
+  temperature?: number;
+}
+
 export interface ItineraryResponse {
   itinerary: Itinerary;
   visual_journey: {
     video_path: string;
     overlays: { time_seconds: number; title: string; subtitle: string; cost: string; saving: string }[];
   };
-  safety_backbone: {
-    sentiment_summary: string;
-    news_headline: string;
-    alerts: { id: string; type: string; title: string; message: string; severity: string }[];
-    applied_modifications: { original: string; rerouted_to: string; reason: string }[];
-    weather_icon?: string;
-    weather_description?: string;
-    temperature?: number;
-  };
+  safety_backbone: SafetyBackbone;
   monetization: {
     tier: string;
     show_ads: boolean;
