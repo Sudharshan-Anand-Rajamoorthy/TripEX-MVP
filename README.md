@@ -1,5 +1,5 @@
 # TripEX ✈️
-
+C:\Users\goofy\TripEX\docs\screenshots\
 > A student-first travel planner for smarter budgets, safer itineraries, and better trips.
 
 TripEX helps students build practical, budget-aware travel plans with personalized activities, student savings, safety adjustments, mapped places, and travel-journal features.
@@ -13,25 +13,25 @@ TripEX helps students build practical, budget-aware travel plans with personaliz
 
 Start with a destination, dates, budget, travel party, and interests. TripEX turns those choices into a structured itinerary designed around the way you actually travel.
 
-> **Screenshot placeholder:** Add the TripEX itinerary planning workspace screenshot here.
->
-> Replace this block with an image such as `docs/screenshots/planning-workspace.png`.
+<img src="docs/Screenshot%202026-12-14%20010812.png" alt="TripEX itinerary planning workspace" width="100%" />
 
 ### Day-by-day itinerary and budget view
 
 Review each day’s activities, estimated costs, student savings, and destination context in one place.
 
-> **Screenshot placeholder:** Add the day-by-day itinerary and budget screenshot here.
->
-> Replace this block with an image such as `docs/screenshots/itinerary-budget.png`.
+<img src="docs/Screenshot%202026-12-14%20010732.png" alt="TripEX day-by-day itinerary and budget view" width="100%" />
 
 ### Mapped activities and travel experience
 
 See resolved activities on the map, inspect place details, and use the itinerary as the source of truth for the trip.
 
-> **Screenshot placeholder:** Add the mapped activities and travel experience screenshot here.
->
-> Replace this block with an image such as `docs/screenshots/mapped-activities.png`.
+<img src="docs/Screenshot%202026-12-14%20010647.png" alt="TripEX mapped activities and travel experience" width="100%" />
+
+### Safety intelligence and trip summary
+
+Review live or simulated safety signals, transport availability, weather context, and trip-level budget summaries alongside the itinerary.
+
+<img src="docs/Screenshot%202026-12-14%20010751.png" alt="TripEX safety intelligence and trip summary" width="100%" />
 
 ## What TripEX does
 
