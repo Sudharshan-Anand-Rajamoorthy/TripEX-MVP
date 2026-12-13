@@ -13,19 +13,25 @@ TripEX helps students build practical, budget-aware travel plans with personaliz
 
 Start with a destination, dates, budget, travel party, and interests. TripEX turns those choices into a structured itinerary designed around the way you actually travel.
 
-<img src="https://github.com/user-attachments/assets/6bcb3f40-e86d-4369-ae0c-c01f83e6c303" alt="TripEX itinerary planning workspace" width="100%" />
+> **Screenshot placeholder:** Add the TripEX itinerary planning workspace screenshot here.
+>
+> Replace this block with an image such as `docs/screenshots/planning-workspace.png`.
 
 ### Day-by-day itinerary and budget view
 
 Review each day’s activities, estimated costs, student savings, and destination context in one place.
 
-<img src="https://github.com/user-attachments/assets/d5d0746c-9a38-4249-bb33-376e6efd5ff2" alt="TripEX day-by-day itinerary and budget view" width="100%" />
+> **Screenshot placeholder:** Add the day-by-day itinerary and budget screenshot here.
+>
+> Replace this block with an image such as `docs/screenshots/itinerary-budget.png`.
 
 ### Mapped activities and travel experience
 
 See resolved activities on the map, inspect place details, and use the itinerary as the source of truth for the trip.
 
-<img src="https://github.com/user-attachments/assets/2a8db4da-95dc-4960-b217-46c18fd23507" alt="TripEX mapped itinerary experience" width="100%" />
+> **Screenshot placeholder:** Add the mapped activities and travel experience screenshot here.
+>
+> Replace this block with an image such as `docs/screenshots/mapped-activities.png`.
 
 ## What TripEX does
 
