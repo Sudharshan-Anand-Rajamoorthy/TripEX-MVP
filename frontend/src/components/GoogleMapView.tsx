@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, AlertCircle } from 'lucide-react';
+import { loadGoogleMaps } from '../lib/googleMapsLoader';
 
 interface Activity {
   time: string;
@@ -28,9 +29,6 @@ interface GoogleMapViewProps {
   onMarkerClick?: (index: number) => void;
 }
 
-// Google Maps API key - loaded from env
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-
 export const GoogleMapView: React.FC<GoogleMapViewProps> = ({
   activities,
   defaultLat = 48.8566,
@@ -45,35 +43,21 @@ export const GoogleMapView: React.FC<GoogleMapViewProps> = ({
   const [mapError, setMapError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Load Google Maps script
   useEffect(() => {
-    if (!GOOGLE_MAPS_API_KEY) {
-      setMapError('Google Maps API key not configured');
-      setIsLoading(false);
-      return;
-    }
+    let cancelled = false;
 
-    // Check if already loaded
-    if (window.google?.maps) {
-      setIsLoading(false);
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&libraries=marker`;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => {
-      setIsLoading(false);
-    };
-    script.onerror = () => {
-      setMapError('Failed to load Google Maps');
-      setIsLoading(false);
-    };
-    document.head.appendChild(script);
+    loadGoogleMaps()
+      .then(() => {
+        if (!cancelled) setIsLoading(false);
+      })
+      .catch((error: Error) => {
+        if (cancelled) return;
+        setMapError(error.message);
+        setIsLoading(false);
+      });
 
     return () => {
-      // Cleanup not needed - script should stay loaded
+      cancelled = true;
     };
   }, []);
 
