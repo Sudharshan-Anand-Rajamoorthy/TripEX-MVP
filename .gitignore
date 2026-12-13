@@ -3,3 +3,9 @@
 .env
 backend/.env
 backend/static/videos/
+
+# Python-generated files
+.venv/
+__pycache__/
+*.py[cod]
+*.db-journal
