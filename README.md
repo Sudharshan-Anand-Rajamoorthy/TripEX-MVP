@@ -1,150 +1,291 @@
-# TripEX ✈️⭐
+# TripEX ✈️
 
-> **Optimize your travel, unlock student savings, and travel safely with multi-agent AI.**
+> A student-first travel planner for smarter budgets, safer itineraries, and better trips.
 
-TripEX is an intelligent, multi-agent travel planning assistant designed specifically for students and budget-conscious travelers (with deep integrations for ISIC and Erasmus entitlements). It automates multi-variable budget optimization, monitors live hazards for silent safety rerouting, and visualizes travel itineraries through synced media timelines.
+TripEX helps students build practical, budget-aware travel plans with personalized activities, student savings, safety adjustments, mapped places, and travel-journal features.
 
----
+[![Validate](https://github.com/Sudharshan-Anand-Rajamoorthy/TripEX-MVP/actions/workflows/validate.yml/badge.svg)](https://github.com/Sudharshan-Anand-Rajamoorthy/TripEX-MVP/actions/workflows/validate.yml)
+[![License](https://img.shields.io/badge/license-not--specified-lightgrey)](https://github.com/Sudharshan-Anand-Rajamoorthy/TripEX-MVP)
 
-## 📸 Demo & Visuals
+## Product preview
 
-Here is an overview of the TripEX experience:
+### Trip planning workspace
 
-<img width="1917" height="1052" alt="image" src="https://github.com/user-attachments/assets/6bcb3f40-e86d-4369-ae0c-c01f83e6c303" />
+Start with a destination, dates, budget, travel party, and interests. TripEX turns those choices into a structured itinerary designed around the way you actually travel.
 
-<img width="1917" height="1053" alt="image" src="https://github.com/user-attachments/assets/d5d0746c-9a38-4249-bb33-376e6efd5ff2" />
+<img src="https://github.com/user-attachments/assets/6bcb3f40-e86d-4369-ae0c-c01f83e6c303" alt="TripEX itinerary planning workspace" width="100%" />
 
-<img width="1917" height="1052" alt="image" src="https://github.com/user-attachments/assets/2a8db4da-95dc-4960-b217-46c18fd23507" />
+### Day-by-day itinerary and budget view
 
----
+Review each day’s activities, estimated costs, student savings, and destination context in one place.
 
-## 🎯 What Problem It Solves
+<img src="https://github.com/user-attachments/assets/d5d0746c-9a38-4249-bb33-376e6efd5ff2" alt="TripEX day-by-day itinerary and budget view" width="100%" />
 
-Planning budget-friendly student travel is tedious:
-1. **Perk Fragmentation:** Navigating hundreds of scattered student discounts (ISIC, ESN, local transport concessions) is exhausting.
-2. **Dynamic Risk Management:** Unexpected weather, transport strikes, or safety disruptions force manual, last-minute rerouting.
-3. **Immersive Travel Context:** Traditional list-based itineraries fail to convey the visual vibe of destinations before arrival.
+### Mapped activities and travel experience
 
-**TripEX** bridges these gaps by running specialized AI agents concurrently to compile a budget-optimized, hazard-aware, visually mapped itinerary in seconds.
+See resolved activities on the map, inspect place details, and use the itinerary as the source of truth for the trip.
 
----
+<img src="https://github.com/user-attachments/assets/2a8db4da-95dc-4960-b217-46c18fd23507" alt="TripEX mapped itinerary experience" width="100%" />
 
-## 🚀 Key Features
+## What TripEX does
 
-* **Multi-Variable Budget Optimization ([`BudgetAgent`](file:///c:/Users/goofy/TripEX/backend/agents.py#L16)):** Automatically allocates lodging, local transit, meals, and sightseeing within your specified cap. If the ISIC flag is set, it injects student pricing and targets a **30-40% saving bracket** by compounding student perks.
-* **Silent Safety Backbone ([`AdaptiveAgent`](file:///c:/Users/goofy/TripEX/backend/agents.py#L321)):** Monitors real-time events (weather, strikes). If a hazard is detected, it automatically swaps affected outdoor activities with safe alternatives, recalculates daily expenses, and maintains the target student discount bracket.
-* **Sequential Visual Journey ([`VisualAgent`](file:///c:/Users/goofy/TripEX/backend/agents.py#L266)):** Synchronizes the itinerary with cinematic previews, overlaying timeline events (cost details, savings checkpoints) at precise timestamps.
-* **Journey Journal:** Upload thoughts and photos to instantly create shareable recap cards complete with calculated ESN/ISIC savings indicators.
-* **Tiered Monetization:** Implements a realistic Free vs. Premium model. The Free tier displays CPM ads tailored to student travelers (e.g., Ryanair, Hostelworld discounts), while the Premium tier provides a clean, ad-free UI.
+- **Personalized itinerary generation** based on destination, dates, budget, travel party, and interests.
+- **Student-oriented cost planning** with ISIC/Erasmus-aware savings calculations.
+- **Safety-aware adjustments** that can replace activities when a simulated or live hazard affects the plan.
+- **Mapped places** with Google Maps JavaScript API integration and a centralized, Strict Mode-safe loader.
+- **Place suggestions and photos** through backend Places integrations so sensitive backend configuration stays server-side.
+- **Journey Journal** support for saving a short travel recap and generating a shareable recap response.
+- **Free and Premium presentation modes** for the product’s monetization experience.
+- **Local-first fallback behavior** so the frontend can still demonstrate itinerary planning when the API is unavailable.
 
----
-
-## 🛠️ Tech Stack
-
-* **Frontend:** React 18, TypeScript, Vite, TailwindCSS
-* **Backend:** FastAPI, Uvicorn, SQLite3 (database storage)
-* **Agent Architecture:** Python-based asynchronous Multi-Agent Orchestrator
-
----
-
-## 🧬 Architecture & Workflow
-
-TripEX utilizes a central orchestrator that fans out requests to specialized sub-agents asynchronously to reduce planning latency:
+## Architecture
 
 ```mermaid
-graph TD
-    A[React Frontend] -->|1. POST /api/itinerary| B[FastAPI Backend]
-    B -->|2. Orchestrate| C[CentralOrchestrator]
-    C -->|3a. Calculate Costs| D[BudgetAgent]
-    C -->|3b. Fetch Previews| E[VisualAgent]
-    C -->|3c. Assess Hazards| F[AdaptiveAgent]
-    D & E & F -->|4. Resolve & Gather| C
-    C -->|5. Apply Safety Rerouting & Ad Injection| C
-    C -->|6. JSON Response| B
-    B -->|7. Render UI| A
+graph LR
+    A[React + Vite frontend] -->|POST /api/itinerary| B[FastAPI backend]
+    A -->|GET place suggestions and photos| B
+    A -->|Google Maps loader| C[Google Maps JavaScript API]
+    B --> D[Central orchestrator]
+    D --> E[Budget and savings logic]
+    D --> F[Safety and adaptive itinerary logic]
+    D --> G[Visual journey and place data]
+    B --> H[(SQLite database)]
 ```
 
----
+### Repository layout
 
-## 📦 Installation & Setup
+```text
+TripEX-MVP/
+├── backend/                 # FastAPI API and itinerary orchestration
+│   ├── main.py              # API routes and application entry point
+│   ├── agents.py            # Planning, budget, visual, and adaptive agents
+│   ├── orchestrator.py      # Coordinates itinerary generation
+│   ├── requirements.txt     # Python dependencies
+│   └── test_security.py     # Backend security validation
+├── frontend/                # React + TypeScript + Vite application
+│   ├── src/components/      # Planner, itinerary, map, journal, and UI components
+│   ├── src/lib/             # Frontend utilities, including Google Maps loading
+│   ├── package.json         # Frontend scripts and dependencies
+│   └── package-lock.json    # Reproducible Node dependency lockfile
+└── .github/workflows/       # CI validation for frontend and backend
+```
+
+## Tech stack
+
+### Frontend
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- Lucide React
+- Google Maps JavaScript API
+
+### Backend
+
+- Python
+- FastAPI
+- Uvicorn
+- Pydantic
+- HTTPX
+- SQLite
+- Asynchronous itinerary orchestration
+
+## Run locally
 
 ### Prerequisites
-* **Node.js** (v18 or higher)
-* **Python** (v3.10 or higher)
 
-### 1. Clone and Setup Database
-Ensure the database is initialized. Run the seeding script in the `backend` folder:
+- Node.js 18 or newer
+- Python 3.10 or newer
+- npm
+- A Google Maps browser key if you want to enable the interactive map
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Sudharshan-Anand-Rajamoorthy/TripEX-MVP.git
+cd TripEX-MVP
+```
+
+### 2. Configure the backend
+
 ```bash
 cd backend
-pip install -r requirements.txt
+python -m venv .venv
+```
+
+Activate the virtual environment:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+```bash
+# macOS/Linux
+source .venv/bin/activate
+```
+
+Install dependencies and optionally seed the local database:
+
+```bash
+python -m pip install -r requirements.txt
 python db_seed.py
 ```
 
-### 2. Run the Backend API
-Start the FastAPI server:
+Start the API:
+
 ```bash
 python main.py
 ```
-The backend API will run on `http://127.0.0.1:8000`. You can access the interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 
-### 3. Run the Frontend App
-Open a new terminal window:
+The API runs at `http://127.0.0.1:8000`. OpenAPI documentation is available at `http://127.0.0.1:8000/docs`.
+
+### 3. Configure and run the frontend
+
+In a second terminal:
+
 ```bash
 cd frontend
-npm install
-npm run dev
+npm ci
 ```
-The frontend application will start on `http://localhost:5173`.
 
----
-
-## ⚙️ Environment Variables
-
-Create a `.env` file in the `backend/` directory if you wish to configure host ports:
+Create `frontend/.env`:
 
 ```env
-PORT=8000
-HOST=127.0.0.1
+VITE_API_URL=http://localhost:8000
+VITE_GOOGLE_MAPS_API_KEY=your_browser_restricted_google_maps_key
 ```
 
----
+Start Vite:
 
-## 🔌 API Documentation
+```bash
+npm run dev
+```
 
-### 1. Generate Itinerary
-* **Endpoint:** `POST /api/itinerary`
-* **Request Body:**
+The frontend runs at `http://localhost:5173`.
+
+> Never commit `.env` files or API keys. Restrict the Google Maps browser key by allowed website referrers and enable only the APIs required by the application.
+
+## Environment variables
+
+### Frontend
+
+Configure these in `frontend/.env` locally and in the Vercel project dashboard for production:
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_URL` | Public URL of the deployed FastAPI backend |
+| `VITE_GOOGLE_MAPS_API_KEY` | Browser-restricted Google Maps JavaScript API key |
+
+Vite exposes variables prefixed with `VITE_` to browser code. Do not put backend-only secrets in the frontend environment.
+
+### Backend
+
+Configure backend variables in `backend/.env` locally and in the Render dashboard for production. Common settings include:
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Local server port; Render provides its own `PORT` value |
+| `HOST` | Local bind host |
+| `FRONTEND_URL` | Production frontend origin allowed by CORS |
+| `ALLOWED_ORIGINS` | Optional comma-separated CORS allowlist |
+| `GEMINI_API_KEY` | Server-side Gemini provider credential |
+| `GEMINI_MODEL` | Gemini model used by the backend |
+| `GOOGLE_MAPS_API_KEY` | Server-side Google Maps/Places credential |
+
+Keep provider credentials server-side only. See [`backend/.env.example`](backend/.env.example) and [`frontend/.env.example`](frontend/.env.example) for the repository’s environment templates.
+
+The exact backend integrations enabled for a deployment determine which provider variables are needed. Do not commit them to GitHub.
+
+## API overview
+
+The API is served by FastAPI at `/docs` and currently includes:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Backend health/message response |
+| `POST` | `/api/itinerary` | Generate a personalized itinerary |
+| `GET` | `/api/alerts` | Return active safety alerts |
+| `GET` | `/api/places/suggest` | Return place suggestions |
+| `GET` | `/api/places/photo` | Proxy a validated place photo |
+| `GET` | `/api/places/cache-stats` | Return place-cache statistics |
+| `POST` | `/api/journal/upload` | Save a journal recap response |
+
+Example itinerary request:
+
 ```json
 {
   "destination": "Kaunas, Lithuania",
-  "budget": 150.0,
+  "budget": 150,
   "duration": 3,
   "has_isic": true,
   "is_premium": false,
-  "simulate_hazard": "weather"
+  "simulate_hazard": "weather",
+  "travel_party": "solo",
+  "interests": ["culture", "food"]
 }
 ```
 
-### 2. Fetch Active Alerts
-* **Endpoint:** `GET /api/alerts`
-* **Response:** Returns active global alerts for the main landing page.
+## Quality checks
 
-### 3. Upload Travel Journal
-* **Endpoint:** `POST /api/journal/upload`
-* **Request Body:**
-```json
-{
-  "title": "My Kaunas Adventure",
-  "content": "Had the best time visiting the Kaunas Castle...",
-  "mood": "happy",
-  "has_isic": true
-}
+The repository includes GitHub Actions validation in [`.github/workflows/validate.yml`](.github/workflows/validate.yml). It runs for pushes to `main` and pull requests targeting `main`.
+
+Run the same checks locally:
+
+```bash
+# Frontend
+cd frontend
+npm ci
+npm run build
+
+# Backend
+cd ../backend
+python -m pip install -r requirements.txt
+python -m compileall -q .
+python test_security.py
 ```
 
----
+## Deployment
 
-## 🔮 Future Improvements
+GitHub is the source of truth for deployments. Pushes to `main` are validated by GitHub Actions and then deployed by the connected hosting providers.
 
-* 🛩️ **Real-time API integrations:** Connect live flight aggregates (Ryanair, Wizz Air) and direct hostel booking channels.
-* 🧠 **LLM-Powered Dynamic Agents:** Transition from static attraction pools to active LLM agents utilizing Retrieval-Augmented Generation (RAG) for global coverage.
-* 👥 **Group Planning Mode:** Allow multiple Erasmus students to sync budgets, split bills, and vote on activities in real-time.
+### Vercel frontend
+
+Configure the existing Vercel project with:
+
+- Repository: `Sudharshan-Anand-Rajamoorthy/TripEX-MVP`
+- Root directory: `frontend`
+- Production branch: `main`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Production variables: `VITE_API_URL` and `VITE_GOOGLE_MAPS_API_KEY`
+
+### Render backend
+
+Configure the existing Render service with:
+
+- Repository: `Sudharshan-Anand-Rajamoorthy/TripEX-MVP`
+- Root directory: `backend`
+- Branch: `main`
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Backend environment variables in the Render dashboard only
+- `FRONTEND_URL` or `ALLOWED_ORIGINS` set to the deployed Vercel origin
+
+Vercel and Render should deploy through their native GitHub integrations. The GitHub Actions workflow validates the code but does not contain deployment hooks or production secrets.
+
+## Contributing
+
+1. Create a feature branch.
+2. Make the smallest focused change possible.
+3. Run the frontend and backend checks locally.
+4. Open a pull request targeting `main`.
+5. Merge only after GitHub Actions passes.
+
+## Status
+
+TripEX is an actively developed MVP. Some integrations are intentionally lightweight or simulated while the product workflow, safety model, place enrichment, and deployment architecture continue to evolve.
+
+## License
+
+A license has not yet been specified for this repository. Add a `LICENSE` file before distributing the code under an open-source license.
