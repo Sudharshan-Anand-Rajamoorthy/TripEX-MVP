@@ -4,6 +4,14 @@ TripEX is a local-first travel-planning prototype for students and budget-consci
 
 The application is intended to run on your own computer. There is no hosted TripEX website or hosted backend. GitHub Actions validates changes; it does not deploy the application.
 
+## Screenshots
+
+![TripEX application screenshot](https://github.com/user-attachments/assets/6bcb3f40-e86d-4369-ae0c-c01f83e6c303)
+
+![TripEX application screenshot](https://github.com/user-attachments/assets/d5d0746c-9a38-4249-bb33-376e6efd5ff2)
+
+![TripEX application screenshot](https://github.com/user-attachments/assets/2a8db4da-95dc-4960-b217-46c18fd23507)
+
 ## What it does
 
 - Builds itineraries around a budget, dates, interests, and travel party.
